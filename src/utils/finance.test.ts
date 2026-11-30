@@ -24,6 +24,7 @@ import {
   computePortfolioSummary,
   exportTransactionsToCSV,
   filterTransactions,
+  formatCompactCycleRangeLabel,
   getAllTransactionTags,
   getCurrentMonthKey,
   getCycleDateRange,
@@ -72,6 +73,12 @@ test('monthly pay cycles support day 31 and clamp short-month start dates', () =
   assert.equal(range.totalDays, 28);
   assert.equal(getCycleKeyForDate('2026-11-27', 25), '2026-12');
   assert.equal(getCycleKeyForDate('2026-11-20', 25), '2026-11');
+});
+
+test('compact cycle labels shorten same-month ranges for narrow headers', () => {
+  const cycle = { frequency: 'interval' as const, dayOfMonth: 1, intervalDays: 7, anchorDate: '2026-12-25' };
+  assert.equal(formatCompactCycleRangeLabel('2026-10', cycle), '23–29 Okt');
+  assert.equal(formatCompactCycleRangeLabel('2026-11', 25), '25 Okt – 24 Nov');
 });
 
 test('interval pay cycles select the active period and resolve dates to their ending month', () => {

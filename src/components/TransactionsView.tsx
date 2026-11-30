@@ -48,7 +48,10 @@ export function TransactionsView({
   onImportCsv,
 }: TransactionsViewProps) {
   const { currency, privacyMode } = state.settings;
-  const payCycle = normalizePayCycle(state.settings.payCycle ?? state.settings.cycleStartDay);
+  const payCycle = React.useMemo(
+    () => normalizePayCycle(state.settings.payCycle ?? state.settings.cycleStartDay),
+    [state.settings.payCycle, state.settings.cycleStartDay],
+  );
   const rates = state.settings.exchangeRates ?? DEFAULT_EXCHANGE_RATES;
   const [importOpen, setImportOpen] = React.useState(false);
   const [importNotice, setImportNotice] = React.useState<string | null>(null);

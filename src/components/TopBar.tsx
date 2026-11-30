@@ -62,10 +62,10 @@ export function TopBar({
 
   return (
     <header
-      className={`sticky top-0 z-30 flex min-h-[54px] sm:min-h-14 items-center justify-between gap-2.5 border-b px-4 pt-[env(safe-area-inset-top)] backdrop-blur-2xl sm:gap-8 sm:px-6 lg:px-8 ${headerBgClass}`}
+      className={`sticky top-0 z-30 flex min-h-[54px] sm:min-h-14 items-center justify-between gap-1 border-b px-3 pt-[env(safe-area-inset-top)] backdrop-blur-2xl sm:gap-8 sm:px-6 lg:px-8 ${headerBgClass}`}
     >
       {/* Zone 1: Page Context */}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         <button
           type="button"
           onClick={() => {
@@ -73,13 +73,13 @@ export function TopBar({
             onOpenMobileMenu();
           }}
           aria-label="Buka menu navigasi"
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-700 hover:bg-black/[0.05] dark:text-zinc-200 dark:hover:bg-white/[0.08] lg:hidden shrink-0 -ml-2"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-700 hover:bg-black/[0.05] dark:text-zinc-200 dark:hover:bg-white/[0.08] lg:hidden shrink-0 -ml-1"
         >
           <Menu className="h-5 w-5" />
         </button>
-        <div className="flex items-center gap-2 sm:hidden">
-          <ArthaLogo size={26} className="rounded-[7px]" />
-          <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+        <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+          <ArthaLogo size={24} className="rounded-[7px]" />
+          <span className="hidden min-[400px]:inline font-display text-base font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
             Artha
           </span>
         </div>
@@ -145,7 +145,7 @@ export function TopBar({
       ) : (
         <div
           data-tour="dynamic-island"
-          className="flex items-center gap-0.5 rounded-full border border-black/[0.06] bg-white/90 p-0.5 dark:border-white/[0.1] dark:bg-[#1C1C1E] shrink-0"
+          className="flex items-center gap-0 rounded-full border border-black/[0.06] bg-white/90 p-0.5 dark:border-white/[0.1] dark:bg-[#1C1C1E] shrink-0 sm:gap-0.5"
         >
           <button
             type="button"
@@ -154,11 +154,11 @@ export function TopBar({
               onChangeMonth(shiftMonthKey(activeMonth, -1));
             }}
             aria-label="Bulan sebelumnya"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-black/[0.05] hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-black/[0.05] hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white sm:h-8 sm:w-8"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="px-2 text-center text-xs font-semibold text-slate-800 dark:text-zinc-100 whitespace-nowrap sm:hidden">
+          <span className="px-1.5 text-center text-xs font-semibold text-slate-800 dark:text-zinc-100 whitespace-nowrap sm:hidden">
             {formatCompactCycleRangeLabel(activeMonth, payCycle)}
           </span>
           <span className="hidden min-w-[136px] px-2.5 text-center text-[13px] font-semibold text-slate-800 dark:text-zinc-100 whitespace-nowrap sm:inline">
@@ -171,7 +171,7 @@ export function TopBar({
               onChangeMonth(shiftMonthKey(activeMonth, 1));
             }}
             aria-label="Bulan berikutnya"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-black/[0.05] hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-black/[0.05] hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white sm:h-8 sm:w-8"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -186,15 +186,16 @@ export function TopBar({
         <button
           type="button"
           data-tour="quick-add"
+          aria-label="Catat transaksi baru"
           onClick={() => {
             trigger('medium');
             onOpenNewTransaction();
           }}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-emerald-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 dark:bg-[#30D158] dark:text-black dark:hover:bg-[#28bd4c] dark:focus-visible:ring-offset-black whitespace-nowrap shrink-0 sm:gap-2 sm:px-4 sm:text-[13px]"
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-emerald-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 dark:bg-[#30D158] dark:text-black dark:hover:bg-[#28bd4c] dark:focus-visible:ring-offset-black whitespace-nowrap shrink-0 sm:gap-2 sm:px-4 sm:text-[13px]"
         >
           <Plus className="h-4 w-4 shrink-0" />
           <span className="hidden sm:inline">Catat Transaksi</span>
-          <span className="sm:hidden">Catat</span>
+          <span className="hidden min-[400px]:inline sm:hidden">Catat</span>
         </button>
       </div>
     </header>

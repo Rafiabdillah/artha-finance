@@ -219,6 +219,9 @@ export function formatCompactCycleRangeLabel(monthKey: string, setting: PayCycle
   const { startDate, endDate } = getCycleDateRange(monthKey, cycle);
   const start = formatDateShort(startDate).replace(` ${startDate.slice(0, 4)}`, '');
   const end = formatDateShort(endDate).replace(` ${endDate.slice(0, 4)}`, '');
+  if (startDate.slice(0, 7) === endDate.slice(0, 7)) {
+    return `${Number(startDate.slice(8, 10))}–${Number(endDate.slice(8, 10))} ${end.slice(end.indexOf(' ') + 1)}`;
+  }
   return `${start} – ${end}`;
 }
 
