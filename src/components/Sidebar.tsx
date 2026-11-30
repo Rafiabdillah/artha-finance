@@ -105,6 +105,9 @@ export function Sidebar({
   const [isMobile, setIsMobile] = React.useState(() => window.matchMedia('(max-width: 1023px)').matches);
   const asideRef = React.useRef<HTMLElement | null>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const avatarSrc = userAvatar?.startsWith('/images/')
+    ? `${import.meta.env.BASE_URL}${userAvatar.slice(1)}`
+    : userAvatar;
 
   React.useEffect(() => {
     setImgError(false);
@@ -283,7 +286,7 @@ export function Sidebar({
             >
               {userAvatar && !imgError ? (
                 <img
-                  src={userAvatar}
+                  src={avatarSrc}
                   alt={userName}
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
