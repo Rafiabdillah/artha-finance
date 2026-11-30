@@ -1586,32 +1586,36 @@ export function computeCashflowCalendar(
   const leadingEmptySlots = utcDay === 0 ? 6 : utcDay - 1;
 
   const days: CalendarDayCell[] = [];
+  const transactionsByDate = new Map<string, { income: number; expense: number }>();
+  const billsByDueDay = new Map<number, RecurringBill[]>();
   let scheduledUnpaidTotal = 0;
+
+  for (const tx of state.transactions) {
+    if (!tx.date.startsWith(monthKey)) continue;
+    const totals = transactionsByDate.get(tx.date) ?? { income: 0, expense: 0 };
+    if (tx.type === 'income') totals.income += tx.amount;
+    else if (tx.type === 'expense') totals.expense += tx.amount;
+    transactionsByDate.set(tx.date, totals);
+  }
+
+  for (const bill of state.bills) {
+    if (!isBillDueInMonth(bill, monthKey)) continue;
+    const dueDay = Math.min(bill.dueDay, totalDays);
+    const scheduledBills = billsByDueDay.get(dueDay) ?? [];
+    scheduledBills.push(bill);
+    billsByDueDay.set(dueDay, scheduledBills);
+    if (bill.lastPaidMonth !== monthKey) scheduledUnpaidTotal += bill.amount;
+  }
 
   for (let d = 1; d <= totalDays; d += 1) {
     const dayStr = `${monthKey}-${String(d).padStart(2, '0')}`;
-    let income = 0;
-    let expense = 0;
-
-    for (const tx of state.transactions) {
-      if (tx.date !== dayStr) continue;
-      if (tx.type === 'income') income += tx.amount;
-      else if (tx.type === 'expense') expense += tx.amount;
-    }
-
-    const scheduledBills = state.bills.filter(
-      (b) => b.dueDay === d || (b.dueDay > totalDays && d === totalDays)
-    ).filter((b) => isBillDueInMonth(b, monthKey));
-    for (const b of scheduledBills) {
-      if (b.lastPaidMonth !== monthKey) scheduledUnpaidTotal += b.amount;
-    }
-
+    const totals = transactionsByDate.get(dayStr);
     days.push({
       date: dayStr,
       dayNumber: d,
-      income,
-      expense,
-      scheduledBills,
+      income: totals?.income ?? 0,
+      expense: totals?.expense ?? 0,
+      scheduledBills: billsByDueDay.get(d) ?? [],
     });
   }
 

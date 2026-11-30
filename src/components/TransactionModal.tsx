@@ -102,7 +102,8 @@ export function TransactionModal({
       setUseSplit(false);
       setSplits([]);
     }
-  }, [isOpen, editingTx, prefillTx, defaultDate, accounts, categories]);
+  // Reference updates must not erase a transaction draft that is already being edited.
+  }, [isOpen, editingTx, prefillTx, defaultDate]);
 
   const handleTypeChange = (nextType: TransactionType) => {
     trigger('selection');

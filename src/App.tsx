@@ -1,21 +1,13 @@
 import React from 'react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
-import { AccountsView } from './components/AccountsView';
-import { AnalyticsView } from './components/AnalyticsView';
-import { BudgetsView } from './components/BudgetsView';
-import { CalculatorsView } from './components/CalculatorsView';
-import { CalendarView } from './components/CalendarView';
-import { GoalsBillsView } from './components/GoalsBillsView';
 import { GuidedTourOverlay } from './components/GuidedTourOverlay';
 import { MobileTabBar } from './components/MobileTabBar';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OverviewView } from './components/OverviewView';
 import { ProfileOnboarding } from './components/ProfileOnboarding';
-import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { TAB_TITLES, TopBar } from './components/TopBar';
 import { TransactionModal } from './components/TransactionModal';
-import { TransactionsView } from './components/TransactionsView';
 import { HapticProvider } from './hooks/useHaptic';
 import { buildOnboardedFinanceState } from './utils/onboarding';
 import {
@@ -64,6 +56,15 @@ import {
 } from './utils/finance';
 
 const STORAGE_KEY = 'artha_finance_state_v1';
+
+const AccountsView = React.lazy(() => import('./components/AccountsView').then((module) => ({ default: module.AccountsView })));
+const AnalyticsView = React.lazy(() => import('./components/AnalyticsView').then((module) => ({ default: module.AnalyticsView })));
+const BudgetsView = React.lazy(() => import('./components/BudgetsView').then((module) => ({ default: module.BudgetsView })));
+const CalculatorsView = React.lazy(() => import('./components/CalculatorsView').then((module) => ({ default: module.CalculatorsView })));
+const CalendarView = React.lazy(() => import('./components/CalendarView').then((module) => ({ default: module.CalendarView })));
+const GoalsBillsView = React.lazy(() => import('./components/GoalsBillsView').then((module) => ({ default: module.GoalsBillsView })));
+const SettingsView = React.lazy(() => import('./components/SettingsView').then((module) => ({ default: module.SettingsView })));
+const TransactionsView = React.lazy(() => import('./components/TransactionsView').then((module) => ({ default: module.TransactionsView })));
 
 function loadInitialData(): { state: FinanceState; warning: string | null } {
   try {
@@ -650,6 +651,11 @@ export default function App() {
             />
           )}
 
+          <React.Suspense fallback={
+            <div role="status" aria-live="polite" className="ios-card p-8 text-center text-sm text-slate-500 dark:text-zinc-400">
+              Memuat tampilan…
+            </div>
+          }>
           {activeTab === 'transactions' && (
             <TransactionsView
               state={state}
@@ -761,6 +767,7 @@ export default function App() {
               }}
             />
           )}
+          </React.Suspense>
         </main>
 
         {displayStyle === 'iphone' && (

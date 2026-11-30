@@ -37,6 +37,15 @@ interface TransactionsViewProps {
   onImportCsv: (rows: ParsedCsvRow[], skipDuplicates: boolean) => number;
 }
 
+const TRANSACTIONS_PER_PAGE = 50;
+const DESKTOP_QUERY = '(min-width: 768px)';
+
+function subscribeToViewport(onChange: () => void) {
+  const media = window.matchMedia(DESKTOP_QUERY);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
 export function TransactionsView({
   state,
   activeMonth,
@@ -56,6 +65,12 @@ export function TransactionsView({
   const [importOpen, setImportOpen] = React.useState(false);
   const [importNotice, setImportNotice] = React.useState<string | null>(null);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [page, setPage] = React.useState(1);
+  const isDesktop = React.useSyncExternalStore(
+    subscribeToViewport,
+    () => window.matchMedia(DESKTOP_QUERY).matches,
+    () => false,
+  );
 
   const [filter, setFilter] = React.useState<TransactionFilter>({
     search: '',
@@ -73,18 +88,41 @@ export function TransactionsView({
     setFilter((prev) => ({ ...prev, monthKey: activeMonth, dateFrom: '', dateTo: '' }));
   }, [activeMonth]);
 
-  const catMap = new Map(state.categories.map((c) => [c.id, c]));
-  const accMap = new Map(state.accounts.map((a) => [a.id, a]));
+  const catMap = React.useMemo(() => new Map(state.categories.map((c) => [c.id, c])), [state.categories]);
+  const accMap = React.useMemo(() => new Map(state.accounts.map((a) => [a.id, a])), [state.accounts]);
   const allTags = React.useMemo(() => getAllTransactionTags(state.transactions), [state.transactions]);
+  const transactionMonths = React.useMemo(
+    () => Array.from(new Set(state.transactions.map((t) => t.date.slice(0, 7)))).sort((a, b) => b.localeCompare(a)),
+    [state.transactions],
+  );
+  const deferredSearch = React.useDeferredValue(filter.search);
+  const effectiveFilter = React.useMemo(
+    () => ({ ...filter, search: deferredSearch }),
+    [filter.type, filter.categoryId, filter.accountId, filter.monthKey, filter.dateFrom, filter.dateTo, filter.tag, filter.sortBy, deferredSearch],
+  );
 
   const filtered = React.useMemo(
-    () => filterTransactions(state.transactions, filter, state.categories, payCycle),
-    [state.transactions, filter, state.categories, payCycle]
+    () => filterTransactions(state.transactions, effectiveFilter, state.categories, payCycle),
+    [state.transactions, effectiveFilter, state.categories, payCycle]
   );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / TRANSACTIONS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const visibleTransactions = React.useMemo(
+    () => filtered.slice((currentPage - 1) * TRANSACTIONS_PER_PAGE, currentPage * TRANSACTIONS_PER_PAGE),
+    [filtered, currentPage],
+  );
+  const selectedIdSet = React.useMemo(() => new Set(selectedIds), [selectedIds]);
+
+  React.useEffect(() => {
+    setPage(1);
+  }, [effectiveFilter]);
 
   React.useEffect(() => {
     const visibleSet = new Set(filtered.map((t) => t.id));
-    setSelectedIds((prev) => prev.filter((id) => visibleSet.has(id)));
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => visibleSet.has(id));
+      return next.length === prev.length ? prev : next;
+    });
   }, [filtered]);
 
   const totals = React.useMemo(() => {
@@ -122,9 +160,13 @@ export function TransactionsView({
     });
   };
 
-  const allSelected = filtered.length > 0 && selectedIds.length === filtered.length;
+  const allSelected = visibleTransactions.length > 0 && visibleTransactions.every((tx) => selectedIdSet.has(tx.id));
   const toggleSelectAll = () => {
-    setSelectedIds(allSelected ? [] : filtered.map((t) => t.id));
+    const visibleIds = visibleTransactions.map((tx) => tx.id);
+    const visibleIdSet = new Set(visibleIds);
+    setSelectedIds((prev) => allSelected
+      ? prev.filter((id) => !visibleIdSet.has(id))
+      : Array.from(new Set([...prev, ...visibleIds])));
   };
   const toggleSelectOne = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -216,9 +258,8 @@ export function TransactionsView({
             >
               <option value="all">Semua Periode</option>
               <option value={activeMonth}>{formatCycleRangeLabel(activeMonth, payCycle)}</option>
-              {Array.from(new Set(state.transactions.map((t) => t.date.slice(0, 7))))
+              {transactionMonths
                 .filter((m) => m !== activeMonth)
-                .sort((a, b) => b.localeCompare(a))
                 .map((m) => (
                   <option key={m} value={m}>
                     {formatMonthLabel(m)}
@@ -402,10 +443,8 @@ export function TransactionsView({
               </button>
             </div>
           </div>
-        ) : (
-          <>
-            {/* Mobile Card List (Zero Horizontal Scroll) */}
-            <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] md:hidden">
+        ) : !isDesktop ? (
+            <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
               <div className="flex items-center justify-between bg-black/[0.02] px-4 py-2.5 text-xs font-semibold text-slate-500 dark:bg-white/[0.02] dark:text-zinc-400">
                 <label className="inline-flex items-center gap-2.5">
                   <input
@@ -417,14 +456,14 @@ export function TransactionsView({
                   />
                   <span>Pilih Semua</span>
                 </label>
-                <span>{filtered.length} transaksi</span>
+                <span>{visibleTransactions.length} dari {filtered.length} transaksi</span>
               </div>
-              {filtered.map((tx) => {
+              {visibleTransactions.map((tx) => {
                 const cat = catMap.get(tx.categoryId);
                 const acc = accMap.get(tx.accountId);
                 const toAcc = tx.toAccountId ? accMap.get(tx.toAccountId) : undefined;
                 const splitCount = tx.splits?.length ?? 0;
-                const isSelected = selectedIds.includes(tx.id);
+                const isSelected = selectedIdSet.has(tx.id);
 
                 return (
                   <div
@@ -519,8 +558,8 @@ export function TransactionsView({
               })}
             </div>
 
-            {/* Desktop Table */}
-            <div className="hidden overflow-x-auto md:block">
+          ) : (
+            <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-black/[0.06] bg-black/[0.02] text-xs font-semibold text-slate-500 dark:border-white/[0.09] dark:bg-white/[0.02] dark:text-zinc-400">
@@ -542,12 +581,12 @@ export function TransactionsView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.07]">
-                  {filtered.map((tx) => {
+                  {visibleTransactions.map((tx) => {
                     const cat = catMap.get(tx.categoryId);
                     const acc = accMap.get(tx.accountId);
                     const toAcc = tx.toAccountId ? accMap.get(tx.toAccountId) : undefined;
                     const splitCount = tx.splits?.length ?? 0;
-                    const isSelected = selectedIds.includes(tx.id);
+                    const isSelected = selectedIdSet.has(tx.id);
 
                     return (
                       <tr
@@ -670,7 +709,18 @@ export function TransactionsView({
                 </tbody>
               </table>
             </div>
-          </>
+        )}
+
+        {filtered.length > TRANSACTIONS_PER_PAGE && (
+          <nav className="flex items-center justify-between border-t border-black/[0.06] px-4 py-3 dark:border-white/[0.08]" aria-label="Halaman transaksi">
+            <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={currentPage === 1} className="min-h-[44px] rounded-xl px-4 text-xs font-semibold text-slate-700 disabled:opacity-40 dark:text-zinc-200">
+              Sebelumnya
+            </button>
+            <span className="font-mono-num text-xs text-slate-500 dark:text-zinc-400">Halaman {currentPage} dari {totalPages}</span>
+            <button type="button" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={currentPage === totalPages} className="min-h-[44px] rounded-xl px-4 text-xs font-semibold text-slate-700 disabled:opacity-40 dark:text-zinc-200">
+              Berikutnya
+            </button>
+          </nav>
         )}
       </section>
 

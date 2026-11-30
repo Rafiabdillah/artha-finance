@@ -21,7 +21,10 @@ const WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 export function CalendarView({ state, activeMonth, todayStr, onPayBill }: CalendarViewProps) {
   const { currency, privacyMode } = state.settings;
   const rates = state.settings.exchangeRates ?? DEFAULT_EXCHANGE_RATES;
-  const cal = computeCashflowCalendar(state, activeMonth);
+  const cal = React.useMemo(
+    () => computeCashflowCalendar(state, activeMonth),
+    [state.transactions, state.bills, state.accounts, state.debts, state.settings.exchangeRates, activeMonth],
+  );
   const defaultDateForMonth = todayStr.startsWith(activeMonth)
     ? todayStr
     : cal.days[0]?.date ?? `${activeMonth}-01`;
@@ -36,7 +39,10 @@ export function CalendarView({ state, activeMonth, todayStr, onPayBill }: Calend
   }, [activeMonth, todayStr, cal.days.length]);
 
   const selectedDay = cal.days.find((d) => d.date === selectedDate) ?? cal.days[0];
-  const dayTransactions = state.transactions.filter((t) => t.date === selectedDay?.date);
+  const dayTransactions = React.useMemo(
+    () => state.transactions.filter((t) => t.date === selectedDay?.date),
+    [state.transactions, selectedDay?.date],
+  );
   const dayNet = (selectedDay?.income ?? 0) - (selectedDay?.expense ?? 0);
 
   return (

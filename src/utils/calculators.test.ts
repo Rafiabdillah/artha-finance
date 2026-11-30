@@ -4,13 +4,19 @@ import {
   calcBreakEven,
   calcBusinessProfit,
   calcBusinessRoi,
+  calcCashConversionCycle,
   calcCashRunway,
   calcCustomerEconomics,
   calcDebtPayoff,
+  calcEconomicOrderQuantity,
   calcFreelanceRate,
   calcInflation,
+  calcInventoryTurnover,
   calcInvestmentReturn,
+  calcLifeInsuranceNeeds,
+  calcNpvIrr,
   calcPricing,
+  calcRentVsBuy,
   calcSavingsGoal,
   calcVehicleCost,
 } from './calculators.ts';
@@ -308,7 +314,10 @@ test('calcCashRunway reports net burn and infinite runway at non-positive burn',
   assert.equal(result.netMonthlyBurn, 40000);
   assert.equal(result.runwayMonths, 3);
   assert.equal(result.cashAtYearEnd, -360000);
-  assert.equal(calcCashRunway({ availableCash: 100, monthlyFixedCosts: 10, monthlyVariableCosts: 0, monthlyRevenue: 20 }).runwayMonths, Infinity);
+  const profitable = calcCashRunway({ availableCash: 100, monthlyFixedCosts: 10, monthlyVariableCosts: 0, monthlyRevenue: 20 });
+  assert.equal(profitable.netMonthlyBurn, 0);
+  assert.equal(profitable.runwayMonths, Infinity);
+  assert.equal(profitable.cashAtYearEnd, 220);
 });
 
 test('calcBusinessRoi includes cumulative cash profit and payback', () => {
@@ -340,4 +349,112 @@ test('calcVehicleCost includes financing, fuel, and recurring ownership costs', 
   assert.equal(result.monthlyFuelCost, 10000000);
   assert.equal(result.totalMonthlyCost, 11900000);
   assert.equal(result.totalOwnershipCost, 738000000);
+});
+
+test('calcLifeInsuranceNeeds applies the DIME method and offsets available coverage', () => {
+  const result = calcLifeInsuranceNeeds({ annualIncome: 120000000, incomeReplacementYears: 10, outstandingDebt: 200000000, educationFund: 100000000, finalExpense: 50000000, liquidAssets: 250000000, existingCoverage: 300000000 });
+  assert.deepEqual(result, {
+    incomeReplacementNeed: 1200000000,
+    totalNeed: 1550000000,
+    availableOffset: 550000000,
+    additionalCoverage: 1000000000,
+    coveragePct: 35.5,
+  });
+});
+
+test('calcLifeInsuranceNeeds handles excess assets and invalid inputs', () => {
+  const result = calcLifeInsuranceNeeds({ annualIncome: Number.NaN, incomeReplacementYears: -2, outstandingDebt: Number.POSITIVE_INFINITY, educationFund: 100, finalExpense: 50, liquidAssets: 500, existingCoverage: 100 });
+  assert.equal(result.totalNeed, 150);
+  assert.equal(result.additionalCoverage, 0);
+  assert.equal(result.coveragePct, 100);
+});
+
+test('calcRentVsBuy compares cumulative rent with net ownership cost', () => {
+  const result = calcRentVsBuy({ monthlyRent: 2000000, purchasePrice: 500000000, downPaymentPct: 20, annualInterestPct: 0, loanTenureYears: 5, holdingYears: 5, annualMaintenancePct: 0, annualPropertyTaxPct: 0, buyingCostPct: 0, sellingCostPct: 0, expectedPropertyGrowthPct: 0, rentGrowthPct: 0, alternativeReturnPct: 0 });
+  assert.equal(result.monthlyMortgage, 6666667);
+  assert.equal(result.totalRent, 120000000);
+  assert.equal(result.netOwnershipCost, 0);
+  assert.equal(result.ownershipAdvantage, 120000000);
+  assert.equal(result.breakEvenYears, 1);
+  assert.equal(result.cheaperOption, 'buy');
+});
+
+test('calcRentVsBuy includes selling costs and the opportunity cost of upfront cash', () => {
+  const result = calcRentVsBuy({ monthlyRent: 2000000, purchasePrice: 500000000, downPaymentPct: 20, annualInterestPct: 0, loanTenureYears: 5, holdingYears: 5, annualMaintenancePct: 0, annualPropertyTaxPct: 0, buyingCostPct: 0, sellingCostPct: 5, expectedPropertyGrowthPct: 0, rentGrowthPct: 0, alternativeReturnPct: 5 });
+  assert.equal(result.netOwnershipCost, 52628156);
+  assert.equal(result.ownershipAdvantage, 67371844);
+});
+
+test('calcNpvIrr discounts cash flows and solves a conventional IRR', () => {
+  const result = calcNpvIrr({ initialInvestment: 100, annualCashFlow: 60, years: 2, discountRatePct: 10, terminalValue: 0 });
+  assert.equal(result.npv, 4);
+  assert.ok(Math.abs((result.irrPct ?? 0) - 13.06) < 0.02);
+  assert.equal(result.profitabilityIndex, 1.04);
+  assert.equal(result.discountedPaybackMonths, 23);
+});
+
+test('calcNpvIrr handles terminal value and projects with no real IRR', () => {
+  const result = calcNpvIrr({ initialInvestment: 100, annualCashFlow: 0, years: 3, discountRatePct: 0, terminalValue: 200 });
+  assert.equal(result.npv, 100);
+  assert.ok(Math.abs((result.irrPct ?? 0) - 25.99) < 0.02);
+  assert.equal(result.profitabilityIndex, 2);
+  assert.equal(calcNpvIrr({ initialInvestment: 100, annualCashFlow: 0, years: 3, discountRatePct: 10, terminalValue: 0 }).irrPct, null);
+});
+
+test('calcInventoryTurnover computes turnover, stock days, and excess inventory', () => {
+  const result = calcInventoryTurnover({ annualCogs: 1200000000, beginningInventory: 200000000, endingInventory: 300000000, targetTurnoverPerYear: 6 });
+  assert.deepEqual(result, {
+    averageInventory: 250000000,
+    turnoverPerYear: 4.8,
+    daysInventoryOutstanding: 76,
+    targetAverageInventory: 200000000,
+    excessInventory: 50000000,
+  });
+});
+
+test('calcInventoryTurnover handles empty inventory without dividing by zero', () => {
+  assert.deepEqual(calcInventoryTurnover({ annualCogs: 0, beginningInventory: 0, endingInventory: 0, targetTurnoverPerYear: 6 }), {
+    averageInventory: 0,
+    turnoverPerYear: 0,
+    daysInventoryOutstanding: 0,
+    targetAverageInventory: 0,
+    excessInventory: 0,
+  });
+});
+
+test('calcCashConversionCycle derives collection, inventory, and payable days', () => {
+  const result = calcCashConversionCycle({ annualRevenue: 1200000000, annualCogs: 800000000, averageReceivables: 200000000, averageInventory: 160000000, averagePayables: 120000000 });
+  assert.deepEqual(result, {
+    daysSalesOutstanding: 61,
+    daysInventoryOutstanding: 73,
+    daysPayableOutstanding: 55,
+    cashConversionCycleDays: 79,
+    workingCapital: 240000000,
+  });
+});
+
+test('calcEconomicOrderQuantity balances ordering and holding costs', () => {
+  const result = calcEconomicOrderQuantity({ annualDemand: 10000, orderingCostPerOrder: 50000, holdingCostPerUnitPerYear: 10000, leadTimeDays: 10, safetyStock: 50 });
+  assert.deepEqual(result, {
+    economicOrderQuantity: 317,
+    ordersPerYear: 31.5,
+    annualOrderingCost: 1577287,
+    annualHoldingCost: 1585000,
+    totalAnnualInventoryCost: 3162287,
+    reorderPoint: 324,
+  });
+});
+
+test('new calculators normalize invalid inputs and zero-demand edge cases', () => {
+  const noDemand = calcEconomicOrderQuantity({ annualDemand: Number.NaN, orderingCostPerOrder: 100, holdingCostPerUnitPerYear: 10, leadTimeDays: -1, safetyStock: Number.POSITIVE_INFINITY });
+  assert.equal(noDemand.economicOrderQuantity, 0);
+  assert.equal(noDemand.totalAnnualInventoryCost, 0);
+  assert.equal(noDemand.reorderPoint, 0);
+  assert.deepEqual(calcCashConversionCycle({ annualRevenue: 0, annualCogs: 0, averageReceivables: 0, averageInventory: 0, averagePayables: 0 }), {
+    daysSalesOutstanding: 0,
+    daysInventoryOutstanding: 0,
+    daysPayableOutstanding: 0,
+    cashConversionCycleDays: 0,
+    workingCapital: 0,
+  });
 });

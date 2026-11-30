@@ -636,15 +636,15 @@ export function calcCashRunway(params: {
   monthlyRevenue: number;
 }): CashRunwayResult {
   const cash = nonNegativeOrZero(params.availableCash);
-  const netMonthlyBurn = Math.max(0,
-    nonNegativeOrZero(params.monthlyFixedCosts) +
-    nonNegativeOrZero(params.monthlyVariableCosts) -
-    nonNegativeOrZero(params.monthlyRevenue)
-  );
+  const signedNetCashFlow =
+    nonNegativeOrZero(params.monthlyRevenue) -
+    nonNegativeOrZero(params.monthlyFixedCosts) -
+    nonNegativeOrZero(params.monthlyVariableCosts);
+  const netMonthlyBurn = Math.max(0, -signedNetCashFlow);
   return {
     netMonthlyBurn,
     runwayMonths: netMonthlyBurn === 0 ? Infinity : Math.floor(cash / netMonthlyBurn * 10) / 10,
-    cashAtYearEnd: Math.round(cash - netMonthlyBurn * 12),
+    cashAtYearEnd: Math.round(cash + signedNetCashFlow * 12),
     minimumCashRequired: Math.round(netMonthlyBurn * 6),
   };
 }
@@ -770,5 +770,289 @@ export function calcVehicleCost(params: {
     monthlyFuelCost: Math.round(monthlyFuelCost),
     totalMonthlyCost: Math.round(totalMonthlyCost),
     totalOwnershipCost: Math.round(downPayment + totalMonthlyCost * months),
+  };
+}
+
+export interface LifeInsuranceNeedsResult {
+  incomeReplacementNeed: number;
+  totalNeed: number;
+  availableOffset: number;
+  additionalCoverage: number;
+  coveragePct: number;
+}
+
+export function calcLifeInsuranceNeeds(params: {
+  annualIncome: number;
+  incomeReplacementYears: number;
+  outstandingDebt: number;
+  educationFund: number;
+  finalExpense: number;
+  liquidAssets: number;
+  existingCoverage: number;
+}): LifeInsuranceNeedsResult {
+  const annualIncome = nonNegativeOrZero(params.annualIncome);
+  const years = Math.min(50, Math.round(nonNegativeOrZero(params.incomeReplacementYears)));
+  const incomeNeed = annualIncome * years;
+  const totalNeed = incomeNeed +
+    nonNegativeOrZero(params.outstandingDebt) +
+    nonNegativeOrZero(params.educationFund) +
+    nonNegativeOrZero(params.finalExpense);
+  const availableOffset = nonNegativeOrZero(params.liquidAssets) + nonNegativeOrZero(params.existingCoverage);
+  return {
+    incomeReplacementNeed: Math.round(incomeNeed),
+    totalNeed: Math.round(totalNeed),
+    availableOffset: Math.round(availableOffset),
+    additionalCoverage: Math.round(Math.max(0, totalNeed - availableOffset)),
+    coveragePct: totalNeed > 0 ? Math.min(100, Math.round(availableOffset / totalNeed * 1000) / 10) : 100,
+  };
+}
+
+export interface RentVsBuyResult {
+  monthlyMortgage: number;
+  totalRent: number;
+  netOwnershipCost: number;
+  ownershipAdvantage: number;
+  breakEvenYears: number;
+  cheaperOption: 'rent' | 'buy' | 'equal';
+}
+
+export function calcRentVsBuy(params: {
+  monthlyRent: number;
+  purchasePrice: number;
+  downPaymentPct: number;
+  annualInterestPct: number;
+  loanTenureYears: number;
+  holdingYears: number;
+  annualMaintenancePct: number;
+  annualPropertyTaxPct: number;
+  buyingCostPct: number;
+  sellingCostPct: number;
+  expectedPropertyGrowthPct: number;
+  rentGrowthPct: number;
+  alternativeReturnPct: number;
+}): RentVsBuyResult {
+  const price = nonNegativeOrZero(params.purchasePrice);
+  const downPayment = price * Math.min(100, nonNegativeOrZero(params.downPaymentPct)) / 100;
+  const principal = Math.max(0, price - downPayment);
+  const loanMonths = Math.max(1, Math.min(40, Math.round(nonNegativeOrZero(params.loanTenureYears)))) * 12;
+  const holdingYears = Math.max(1, Math.min(30, Math.round(nonNegativeOrZero(params.holdingYears))));
+  const monthlyRate = nonNegativeOrZero(params.annualInterestPct) / 100 / 12;
+  const monthlyMortgage = principal === 0 ? 0 : monthlyRate === 0
+    ? principal / loanMonths
+    : principal * monthlyRate / (1 - Math.pow(1 + monthlyRate, -loanMonths));
+  const buyingCosts = price * Math.min(100, nonNegativeOrZero(params.buyingCostPct)) / 100;
+  const upfrontCost = downPayment + buyingCosts;
+  const annualOwnershipCost = price * (
+    Math.min(100, nonNegativeOrZero(params.annualMaintenancePct)) +
+    Math.min(100, nonNegativeOrZero(params.annualPropertyTaxPct))
+  ) / 100;
+  const rentGrowth = nonNegativeOrZero(params.rentGrowthPct) / 100;
+  const propertyGrowth = nonNegativeOrZero(params.expectedPropertyGrowthPct) / 100;
+  const alternativeReturn = nonNegativeOrZero(params.alternativeReturnPct) / 100;
+  const sellingCostRate = Math.min(100, nonNegativeOrZero(params.sellingCostPct)) / 100;
+
+  let balance = principal;
+  let mortgagePaid = 0;
+  let totalRent = 0;
+  let breakEvenYears = Infinity;
+
+  for (let year = 1; year <= holdingYears; year += 1) {
+    totalRent += nonNegativeOrZero(params.monthlyRent) * 12 * Math.pow(1 + rentGrowth, year - 1);
+    for (let month = 0; month < 12 && balance > 0; month += 1) {
+      const interest = balance * monthlyRate;
+      const principalPaid = Math.min(balance, monthlyMortgage - interest);
+      mortgagePaid += principalPaid + interest;
+      balance = Math.max(0, balance - principalPaid);
+    }
+    const saleValue = price * Math.pow(1 + propertyGrowth, year);
+    const netSaleProceeds = saleValue * (1 - sellingCostRate) - balance;
+    const opportunityCost = upfrontCost * (Math.pow(1 + alternativeReturn, year) - 1);
+    const ownershipCost = upfrontCost + mortgagePaid + annualOwnershipCost * year + opportunityCost - netSaleProceeds;
+    if (breakEvenYears === Infinity && ownershipCost <= totalRent) breakEvenYears = year;
+  }
+
+  const saleValue = price * Math.pow(1 + propertyGrowth, holdingYears);
+  const netOwnershipCost = upfrontCost + mortgagePaid + annualOwnershipCost * holdingYears +
+    upfrontCost * (Math.pow(1 + alternativeReturn, holdingYears) - 1) -
+    (saleValue * (1 - sellingCostRate) - balance);
+  const ownershipAdvantage = totalRent - netOwnershipCost;
+
+  return {
+    monthlyMortgage: Math.round(monthlyMortgage),
+    totalRent: Math.round(totalRent),
+    netOwnershipCost: Math.round(netOwnershipCost),
+    ownershipAdvantage: Math.round(ownershipAdvantage),
+    breakEvenYears,
+    cheaperOption: Math.abs(ownershipAdvantage) < 1 ? 'equal' : ownershipAdvantage > 0 ? 'buy' : 'rent',
+  };
+}
+
+export interface NpvIrrResult {
+  npv: number;
+  irrPct: number | null;
+  profitabilityIndex: number;
+  discountedPaybackMonths: number;
+}
+
+export function calcNpvIrr(params: {
+  initialInvestment: number;
+  annualCashFlow: number;
+  years: number;
+  discountRatePct: number;
+  terminalValue: number;
+}): NpvIrrResult {
+  const investment = nonNegativeOrZero(params.initialInvestment);
+  const cashFlow = nonNegativeOrZero(params.annualCashFlow);
+  const years = Math.max(1, Math.min(50, Math.round(nonNegativeOrZero(params.years))));
+  const terminalValue = nonNegativeOrZero(params.terminalValue);
+  const discountRate = Math.min(100, nonNegativeOrZero(params.discountRatePct)) / 100;
+  const npvAt = (rate: number) => {
+    let value = -investment;
+    for (let year = 1; year <= years; year += 1) {
+      value += (cashFlow + (year === years ? terminalValue : 0)) / Math.pow(1 + rate, year);
+    }
+    return value;
+  };
+  const presentValue = npvAt(discountRate) + investment;
+  let irrPct: number | null = null;
+  if (investment > 0 && (cashFlow > 0 || terminalValue > 0)) {
+    let lower = -0.999999;
+    let upper = 1;
+    let lowerValue = npvAt(lower);
+    let upperValue = npvAt(upper);
+    while (lowerValue * upperValue > 0 && upper < 1_000_000) {
+      upper *= 2;
+      upperValue = npvAt(upper);
+    }
+    if (lowerValue * upperValue <= 0) {
+      for (let iteration = 0; iteration < 100; iteration += 1) {
+        const midpoint = (lower + upper) / 2;
+        const midpointValue = npvAt(midpoint);
+        if (lowerValue * midpointValue <= 0) {
+          upper = midpoint;
+          upperValue = midpointValue;
+        } else {
+          lower = midpoint;
+          lowerValue = midpointValue;
+        }
+      }
+      irrPct = Math.round((lower + upper) / 2 * 10000) / 100;
+    }
+  }
+
+  let discountedPaybackMonths = Infinity;
+  if (investment === 0) discountedPaybackMonths = 0;
+  else {
+    let recovered = 0;
+    for (let year = 1; year <= years; year += 1) {
+      const yearlyPresentValue = (cashFlow + (year === years ? terminalValue : 0)) / Math.pow(1 + discountRate, year);
+      if (recovered + yearlyPresentValue >= investment) {
+        const fraction = yearlyPresentValue > 0 ? (investment - recovered) / yearlyPresentValue : 1;
+        discountedPaybackMonths = Math.round(((year - 1) + fraction) * 12);
+        break;
+      }
+      recovered += yearlyPresentValue;
+    }
+  }
+
+  return {
+    npv: Math.round(presentValue - investment),
+    irrPct,
+    profitabilityIndex: investment > 0 ? Math.round(presentValue / investment * 100) / 100 : 0,
+    discountedPaybackMonths,
+  };
+}
+
+export interface InventoryTurnoverResult {
+  averageInventory: number;
+  turnoverPerYear: number;
+  daysInventoryOutstanding: number;
+  targetAverageInventory: number;
+  excessInventory: number;
+}
+
+export function calcInventoryTurnover(params: {
+  annualCogs: number;
+  beginningInventory: number;
+  endingInventory: number;
+  targetTurnoverPerYear: number;
+}): InventoryTurnoverResult {
+  const cogs = nonNegativeOrZero(params.annualCogs);
+  const averageInventory = (nonNegativeOrZero(params.beginningInventory) + nonNegativeOrZero(params.endingInventory)) / 2;
+  const targetTurnover = nonNegativeOrZero(params.targetTurnoverPerYear);
+  const turnoverPerYear = averageInventory > 0 ? cogs / averageInventory : cogs > 0 ? Infinity : 0;
+  const targetAverageInventory = targetTurnover > 0 ? cogs / targetTurnover : 0;
+  return {
+    averageInventory: Math.round(averageInventory),
+    turnoverPerYear: Math.round(turnoverPerYear * 10) / 10,
+    daysInventoryOutstanding: turnoverPerYear > 0 ? Math.round(365 / turnoverPerYear) : cogs > 0 ? Infinity : 0,
+    targetAverageInventory: Math.round(targetAverageInventory),
+    excessInventory: Math.round(Math.max(0, averageInventory - targetAverageInventory)),
+  };
+}
+
+export interface CashConversionCycleResult {
+  daysSalesOutstanding: number;
+  daysInventoryOutstanding: number;
+  daysPayableOutstanding: number;
+  cashConversionCycleDays: number;
+  workingCapital: number;
+}
+
+export function calcCashConversionCycle(params: {
+  annualRevenue: number;
+  annualCogs: number;
+  averageReceivables: number;
+  averageInventory: number;
+  averagePayables: number;
+}): CashConversionCycleResult {
+  const revenue = nonNegativeOrZero(params.annualRevenue);
+  const cogs = nonNegativeOrZero(params.annualCogs);
+  const receivables = nonNegativeOrZero(params.averageReceivables);
+  const inventory = nonNegativeOrZero(params.averageInventory);
+  const payables = nonNegativeOrZero(params.averagePayables);
+  const daysSalesOutstanding = revenue > 0 ? receivables / revenue * 365 : 0;
+  const daysInventoryOutstanding = cogs > 0 ? inventory / cogs * 365 : 0;
+  const daysPayableOutstanding = cogs > 0 ? payables / cogs * 365 : 0;
+  return {
+    daysSalesOutstanding: Math.round(daysSalesOutstanding),
+    daysInventoryOutstanding: Math.round(daysInventoryOutstanding),
+    daysPayableOutstanding: Math.round(daysPayableOutstanding),
+    cashConversionCycleDays: Math.round(daysSalesOutstanding + daysInventoryOutstanding - daysPayableOutstanding),
+    workingCapital: Math.round(receivables + inventory - payables),
+  };
+}
+
+export interface EconomicOrderQuantityResult {
+  economicOrderQuantity: number;
+  ordersPerYear: number;
+  annualOrderingCost: number;
+  annualHoldingCost: number;
+  totalAnnualInventoryCost: number;
+  reorderPoint: number;
+}
+
+export function calcEconomicOrderQuantity(params: {
+  annualDemand: number;
+  orderingCostPerOrder: number;
+  holdingCostPerUnitPerYear: number;
+  leadTimeDays: number;
+  safetyStock: number;
+}): EconomicOrderQuantityResult {
+  const demand = nonNegativeOrZero(params.annualDemand);
+  const orderingCost = nonNegativeOrZero(params.orderingCostPerOrder);
+  const holdingCost = nonNegativeOrZero(params.holdingCostPerUnitPerYear);
+  const economicOrderQuantity = demand > 0 && orderingCost > 0 && holdingCost > 0
+    ? Math.ceil(Math.sqrt(2 * demand * orderingCost / holdingCost))
+    : 0;
+  const ordersPerYear = economicOrderQuantity > 0 ? demand / economicOrderQuantity : 0;
+  const leadTimeDays = Math.max(0, nonNegativeOrZero(params.leadTimeDays));
+  return {
+    economicOrderQuantity,
+    ordersPerYear: Math.round(ordersPerYear * 10) / 10,
+    annualOrderingCost: Math.round(ordersPerYear * orderingCost),
+    annualHoldingCost: Math.round(economicOrderQuantity / 2 * holdingCost),
+    totalAnnualInventoryCost: Math.round(ordersPerYear * orderingCost + economicOrderQuantity / 2 * holdingCost),
+    reorderPoint: Math.ceil(demand / 365 * leadTimeDays + nonNegativeOrZero(params.safetyStock)),
   };
 }

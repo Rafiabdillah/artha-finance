@@ -1,3 +1,4 @@
+import React from 'react';
 import type { FinanceState } from '../types/finance';
 import {
   calculateEmergencyRunwayMonths,
@@ -24,21 +25,30 @@ interface AnalyticsViewProps {
 
 export function AnalyticsView({ state, activeMonth, todayStr }: AnalyticsViewProps) {
   const { currency, privacyMode } = state.settings;
-  const payCycle = normalizePayCycle(state.settings.payCycle ?? state.settings.cycleStartDay);
+  const payCycle = React.useMemo(
+    () => normalizePayCycle(state.settings.payCycle ?? state.settings.cycleStartDay),
+    [state.settings.payCycle, state.settings.cycleStartDay],
+  );
   const rates = state.settings.exchangeRates ?? DEFAULT_EXCHANGE_RATES;
   const savingsTarget = state.settings.savingsTargetPct ?? 20;
   const cycleLabel = formatCycleRangeLabel(activeMonth, payCycle);
   const daysElapsed = getEffectiveDaysElapsed(activeMonth, todayStr, payCycle);
 
-  const summary = computeAccountSummary(state.accounts, state.debts, rates);
-  const trend = computeMonthlyTrend(state.transactions, activeMonth, 6, payCycle);
-  const currentCf = computeMonthlyCashflow(state.transactions, activeMonth, daysElapsed, payCycle);
-  const expenseBreakdown = computeCategoryBreakdown(
-    state.transactions,
-    state.categories,
-    activeMonth,
-    'expense',
-    payCycle
+  const summary = React.useMemo(
+    () => computeAccountSummary(state.accounts, state.debts, rates),
+    [state.accounts, state.debts, rates],
+  );
+  const trend = React.useMemo(
+    () => computeMonthlyTrend(state.transactions, activeMonth, 6, payCycle),
+    [state.transactions, activeMonth, payCycle],
+  );
+  const currentCf = React.useMemo(
+    () => computeMonthlyCashflow(state.transactions, activeMonth, daysElapsed, payCycle),
+    [state.transactions, activeMonth, daysElapsed, payCycle],
+  );
+  const expenseBreakdown = React.useMemo(
+    () => computeCategoryBreakdown(state.transactions, state.categories, activeMonth, 'expense', payCycle),
+    [state.transactions, state.categories, activeMonth, payCycle],
   );
 
   const avg6mExpense = Math.round(trend.reduce((sum, point) => sum + point.expense, 0) / Math.max(1, trend.length));
@@ -49,12 +59,15 @@ export function AnalyticsView({ state, activeMonth, todayStr }: AnalyticsViewPro
       ? Math.round((summary.liabilities / summary.totalAssets) * 1000) / 10
       : 0;
 
-  const topExpenses = state.transactions
-    .filter((t) => t.type === 'expense' && isDateInCycle(t.date, activeMonth, payCycle))
-    .sort((a, b) => b.amount - a.amount)
-    .slice(0, 5);
+  const topExpenses = React.useMemo(
+    () => state.transactions
+      .filter((t) => t.type === 'expense' && isDateInCycle(t.date, activeMonth, payCycle))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 5),
+    [state.transactions, activeMonth, payCycle],
+  );
 
-  const catMap = new Map(state.categories.map((c) => [c.id, c]));
+  const catMap = React.useMemo(() => new Map(state.categories.map((c) => [c.id, c])), [state.categories]);
 
   return (
     <div className="space-y-6">

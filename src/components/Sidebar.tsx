@@ -125,8 +125,8 @@ export function Sidebar({
     closeButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onCloseMobile();
         document.querySelector<HTMLButtonElement>('[aria-label="Buka menu navigasi"]')?.focus();
+        onCloseMobile();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -145,10 +145,17 @@ export function Sidebar({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isMobile, mobileOpen, onCloseMobile]);
 
+  const handleCloseMobile = () => {
+    if (isMobile) {
+      document.querySelector<HTMLButtonElement>('[aria-label="Buka menu navigasi"]')?.focus();
+    }
+    onCloseMobile();
+  };
+
   const handleNav = (id: AppNavTab) => {
     trigger('selection');
     onSelectTab(id);
-    onCloseMobile();
+    handleCloseMobile();
   };
 
   const isIphone = displayStyle === 'iphone';
@@ -174,7 +181,7 @@ export function Sidebar({
       {mobileOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
-          onClick={onCloseMobile}
+          onClick={handleCloseMobile}
           aria-hidden="true"
         />
       )}
@@ -204,7 +211,7 @@ export function Sidebar({
           <button
             ref={closeButtonRef}
             type="button"
-            onClick={onCloseMobile}
+            onClick={handleCloseMobile}
             aria-label="Tutup menu navigasi"
             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-black/[0.05] hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white lg:hidden"
           >

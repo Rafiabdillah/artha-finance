@@ -1,3 +1,4 @@
+import React from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -56,42 +57,51 @@ export function OverviewView({
 }: OverviewViewProps) {
   const { trigger } = useHaptic();
   const { currency, privacyMode } = state.settings;
-  const payCycle = normalizePayCycle(state.settings.payCycle ?? state.settings.cycleStartDay);
+  const payCycle = React.useMemo(
+    () => normalizePayCycle(state.settings.payCycle ?? state.settings.cycleStartDay),
+    [state.settings.payCycle, state.settings.cycleStartDay],
+  );
   const rates = state.settings.exchangeRates ?? DEFAULT_EXCHANGE_RATES;
   const warnPct = state.settings.budgetAlertThresholdPct ?? 80;
   const savingsTarget = state.settings.savingsTargetPct ?? 20;
   const cycleLabel = formatCycleRangeLabel(activeMonth, payCycle);
   const daysElapsed = getEffectiveDaysElapsed(activeMonth, todayStr, payCycle);
 
-  const summary = computeAccountSummary(state.accounts, state.debts, rates);
-  const cashflow = computeMonthlyCashflow(state.transactions, activeMonth, daysElapsed, payCycle);
-  const trend = computeMonthlyTrend(state.transactions, activeMonth, 6, payCycle);
-  const budgets = computeBudgetStatuses(
-    state.budgets,
-    state.transactions,
-    state.categories,
-    activeMonth,
-    daysElapsed,
-    payCycle,
-    warnPct
+  const summary = React.useMemo(
+    () => computeAccountSummary(state.accounts, state.debts, rates),
+    [state.accounts, state.debts, rates],
   );
-  const alloc = compute503020Breakdown(
-    state.transactions,
-    state.categories,
-    activeMonth,
-    payCycle
+  const cashflow = React.useMemo(
+    () => computeMonthlyCashflow(state.transactions, activeMonth, daysElapsed, payCycle),
+    [state.transactions, activeMonth, daysElapsed, payCycle],
+  );
+  const trend = React.useMemo(
+    () => computeMonthlyTrend(state.transactions, activeMonth, 6, payCycle),
+    [state.transactions, activeMonth, payCycle],
+  );
+  const budgets = React.useMemo(
+    () => computeBudgetStatuses(state.budgets, state.transactions, state.categories, activeMonth, daysElapsed, payCycle, warnPct),
+    [state.budgets, state.transactions, state.categories, activeMonth, daysElapsed, payCycle, warnPct],
+  );
+  const alloc = React.useMemo(
+    () => compute503020Breakdown(state.transactions, state.categories, activeMonth, payCycle),
+    [state.transactions, state.categories, activeMonth, payCycle],
   );
 
-  const catMap = new Map(state.categories.map((c) => [c.id, c]));
-  const accMap = new Map(state.accounts.map((a) => [a.id, a]));
+  const catMap = React.useMemo(() => new Map(state.categories.map((c) => [c.id, c])), [state.categories]);
+  const accMap = React.useMemo(() => new Map(state.accounts.map((a) => [a.id, a])), [state.accounts]);
 
-  const recentTransactions = state.transactions
-    .filter((t) => isDateInCycle(t.date, activeMonth, payCycle))
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 6);
+  const recentTransactions = React.useMemo(
+    () => state.transactions
+      .filter((t) => isDateInCycle(t.date, activeMonth, payCycle))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 6),
+    [state.transactions, activeMonth, payCycle],
+  );
 
-  const unpaidBills = state.bills.filter(
-    (b) => isBillDueInMonth(b, activeMonth) && b.lastPaidMonth !== activeMonth
+  const unpaidBills = React.useMemo(
+    () => state.bills.filter((b) => isBillDueInMonth(b, activeMonth) && b.lastPaidMonth !== activeMonth),
+    [state.bills, activeMonth],
   );
 
   return (

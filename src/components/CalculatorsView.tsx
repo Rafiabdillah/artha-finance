@@ -6,12 +6,16 @@ import {
   CarFront,
   ChartNoAxesCombined,
   Coins,
+  Boxes,
   GraduationCap,
   Home,
   Landmark,
+  Package,
+  ReceiptText,
   Scale,
   Search,
   ShieldCheck,
+  ShieldPlus,
   Tags,
   Target,
   Timer,
@@ -23,18 +27,24 @@ import type { FinanceState } from '../types/finance';
 import {
   calcBreakEven,
   calcBusinessProfit,
+  calcCashConversionCycle,
+  calcCashRunway,
   calcCompoundInterest,
+  calcCustomerEconomics,
   calcDebtPayoff,
+  calcEconomicOrderQuantity,
   calcEducationFund,
   calcEmergencyFund,
   calcBusinessRoi,
-  calcCashRunway,
-  calcCustomerEconomics,
   calcFreelanceRate,
   calcInflation,
+  calcInventoryTurnover,
   calcInvestmentReturn,
+  calcLifeInsuranceNeeds,
   calcLoanAmortization,
+  calcNpvIrr,
   calcPricing,
+  calcRentVsBuy,
   calcRetirementPlan,
   calcSavingsGoal,
   calcVehicleCost,
@@ -50,7 +60,12 @@ import {
   normalizePayCycle,
 } from '../utils/finance';
 
-type CalcTab = 'emergency' | 'compound' | 'loan' | 'debt_payoff' | 'retirement' | 'education' | 'zakat_tax' | 'investment_return' | 'break_even' | 'business_profit' | 'savings_goal' | 'inflation' | 'vehicle' | 'freelance' | 'runway' | 'roi' | 'pricing' | 'customer';
+type CalcTab =
+  | 'emergency' | 'compound' | 'loan' | 'debt_payoff' | 'retirement' | 'education'
+  | 'zakat_tax' | 'investment_return' | 'savings_goal' | 'inflation' | 'vehicle'
+  | 'insurance' | 'rent_buy'
+  | 'break_even' | 'business_profit' | 'freelance' | 'runway' | 'roi' | 'pricing'
+  | 'customer' | 'npv_irr' | 'inventory' | 'cash_cycle' | 'eoq';
 
 interface CalculatorsViewProps {
   state: FinanceState;
@@ -75,6 +90,8 @@ const PERSONAL_TABS: Array<{
   { id: 'savings_goal', label: 'Target Tabungan', description: 'Rencana menabung untuk target berinflasi', icon: Target },
   { id: 'inflation', label: 'Daya Beli & Inflasi', description: 'Nilai uang di masa depan', icon: Coins },
   { id: 'vehicle', label: 'Biaya Kendaraan', description: 'Angsunan, BBM, perawatan, dan total kepemilikan', icon: CarFront },
+  { id: 'insurance', label: 'Asuransi Jiwa', description: 'Kebutuhan perlindungan keluarga dengan metode DIME', icon: ShieldPlus },
+  { id: 'rent_buy', label: 'Sewa vs Beli Rumah', description: 'Bandingkan biaya sewa dan kepemilikan jangka panjang', icon: Home },
 ];
 
 const BUSINESS_TABS: Array<{
@@ -90,6 +107,15 @@ const BUSINESS_TABS: Array<{
   { id: 'roi', label: 'ROI Bisnis', description: 'Keuntungan investasi dan waktu balik modal', icon: ChartNoAxesCombined },
   { id: 'pricing', label: 'Harga Jual', description: 'Harga berdasarkan margin, pajak, dan komisi', icon: Tags },
   { id: 'customer', label: 'CAC & LTV', description: 'Biaya akuisisi dan nilai pelanggan', icon: Users },
+  { id: 'npv_irr', label: 'NPV & IRR', description: 'Nilai sekarang arus kas dan tingkat imbal hasil internal', icon: ChartNoAxesCombined },
+  { id: 'inventory', label: 'Perputaran Persediaan', description: 'Efisiensi stok, hari persediaan, dan kelebihan stok', icon: Package },
+  { id: 'cash_cycle', label: 'Siklus Kas Kerja', description: 'Hari piutang, persediaan, utang, dan kas tertahan', icon: ReceiptText },
+  { id: 'eoq', label: 'Pemesanan Ekonomis', description: 'Jumlah pesanan optimal dan titik pemesanan ulang', icon: Boxes },
+];
+
+const ALL_CALCULATORS = [
+  ...PERSONAL_TABS.map((item) => ({ ...item, group: 'personal' as const })),
+  ...BUSINESS_TABS.map((item) => ({ ...item, group: 'business' as const })),
 ];
 
 function NumberField({ id, label, value, onChange, min = 0, step, max }: {
@@ -127,17 +153,26 @@ function ResultStat({ label, value, positive }: { label: string; value: string; 
   );
 }
 
+// Inactive calculator panels never read their cached result.
+function useActiveResult<T>(active: boolean, calculate: () => T, dependencies: React.DependencyList): T {
+  return React.useMemo(() => active ? calculate() : null, [active, ...dependencies]) as T;
+}
+
 export function CalculatorsView({ state, activeMonth, todayStr }: CalculatorsViewProps) {
   const { currency, privacyMode } = state.settings;
   const rates = state.settings.exchangeRates ?? DEFAULT_EXCHANGE_RATES;
-  const summary = computeAccountSummary(state.accounts, state.debts, rates);
-  const payCycle = normalizePayCycle(state.settings.payCycle ?? state.settings.cycleStartDay);
+  const summary = React.useMemo(
+    () => computeAccountSummary(state.accounts, state.debts, rates),
+    [state.accounts, state.debts, rates],
+  );
+  const payCycle = React.useMemo(
+    () => normalizePayCycle(state.settings.payCycle ?? state.settings.cycleStartDay),
+    [state.settings.payCycle, state.settings.cycleStartDay],
+  );
   const daysElapsed = getEffectiveDaysElapsed(activeMonth, todayStr, payCycle);
-  const cf = computeMonthlyCashflow(
-    state.transactions,
-    activeMonth,
-    daysElapsed,
-    payCycle
+  const cf = React.useMemo(
+    () => computeMonthlyCashflow(state.transactions, activeMonth, daysElapsed, payCycle),
+    [state.transactions, activeMonth, daysElapsed, payCycle],
   );
 
   const [tab, setTab] = React.useState<CalcTab>('emergency');
@@ -254,31 +289,76 @@ export function CalculatorsView({ state, activeMonth, todayStr }: CalculatorsVie
   const [ceMargin, setCeMargin] = React.useState(40);
   const [ceLifetime, setCeLifetime] = React.useState(24);
 
-  const efRes = calcEmergencyFund({
+  const [insIncome, setInsIncome] = React.useState(Math.max(120_000_000, cf.income * 12 || 180_000_000));
+  const [insYears, setInsYears] = React.useState(10);
+  const [insDebt, setInsDebt] = React.useState(summary.liabilities || 200_000_000);
+  const [insEducation, setInsEducation] = React.useState(150_000_000);
+  const [insFinal, setInsFinal] = React.useState(50_000_000);
+  const [insAssets, setInsAssets] = React.useState(summary.liquidCash);
+  const [insCoverage, setInsCoverage] = React.useState(100_000_000);
+
+  const [rbRent, setRbRent] = React.useState(3_000_000);
+  const [rbPrice, setRbPrice] = React.useState(800_000_000);
+  const [rbDownPayment, setRbDownPayment] = React.useState(20);
+  const [rbRate, setRbRate] = React.useState(7.5);
+  const [rbLoanYears, setRbLoanYears] = React.useState(20);
+  const [rbHoldingYears, setRbHoldingYears] = React.useState(7);
+  const [rbMaintenance, setRbMaintenance] = React.useState(1);
+  const [rbPropertyTax, setRbPropertyTax] = React.useState(0.2);
+  const [rbBuyingCost, setRbBuyingCost] = React.useState(3);
+  const [rbSellingCost, setRbSellingCost] = React.useState(5);
+  const [rbPropertyGrowth, setRbPropertyGrowth] = React.useState(5);
+  const [rbRentGrowth, setRbRentGrowth] = React.useState(3);
+  const [rbAlternativeReturn, setRbAlternativeReturn] = React.useState(6);
+
+  const [npvInitial, setNpvInitial] = React.useState(500_000_000);
+  const [npvCashFlow, setNpvCashFlow] = React.useState(150_000_000);
+  const [npvYears, setNpvYears] = React.useState(5);
+  const [npvDiscount, setNpvDiscount] = React.useState(12);
+  const [npvTerminal, setNpvTerminal] = React.useState(100_000_000);
+
+  const [invCogs, setInvCogs] = React.useState(1_200_000_000);
+  const [invBeginning, setInvBeginning] = React.useState(200_000_000);
+  const [invEnding, setInvEnding] = React.useState(300_000_000);
+  const [invTargetTurns, setInvTargetTurns] = React.useState(6);
+
+  const [cccRevenue, setCccRevenue] = React.useState(1_200_000_000);
+  const [cccCogs, setCccCogs] = React.useState(800_000_000);
+  const [cccReceivables, setCccReceivables] = React.useState(200_000_000);
+  const [cccInventory, setCccInventory] = React.useState(160_000_000);
+  const [cccPayables, setCccPayables] = React.useState(120_000_000);
+
+  const [eoqDemand, setEoqDemand] = React.useState(12_000);
+  const [eoqOrderingCost, setEoqOrderingCost] = React.useState(75_000);
+  const [eoqHoldingCost, setEoqHoldingCost] = React.useState(12_500);
+  const [eoqLeadTime, setEoqLeadTime] = React.useState(14);
+  const [eoqSafetyStock, setEoqSafetyStock] = React.useState(100);
+
+  const efRes = useActiveResult(tab === 'emergency', () => calcEmergencyFund({
     monthlyEssentialExpense: efExpense,
     status: efStatus,
     dependentsCount: efDependents,
     currentEmergencyFund: efCurrent,
     monthlySavingContribution: efMonthlySave,
-  });
+  }), [efExpense, efStatus, efDependents, efCurrent, efMonthlySave]);
 
-  const ciRes = calcCompoundInterest({
+  const ciRes = useActiveResult(tab === 'compound', () => calcCompoundInterest({
     initialPrincipal: ciInitial,
     monthlyContribution: ciMonthly,
     annualReturnPct: ciReturn,
     annualInflationPct: ciInflation,
     years: ciYears,
-  });
+  }), [ciInitial, ciMonthly, ciReturn, ciInflation, ciYears]);
 
-  const loanRes = calcLoanAmortization({
+  const loanRes = useActiveResult(tab === 'loan', () => calcLoanAmortization({
     assetPrice: loanPrice,
     downPaymentPct: loanDpPct,
     annualInterestPct: loanRatePct,
     tenureYears: loanYears,
     monthlyIncome: loanIncome,
-  });
+  }), [loanPrice, loanDpPct, loanRatePct, loanYears, loanIncome]);
 
-  const retRes = calcRetirementPlan({
+  const retRes = useActiveResult(tab === 'retirement', () => calcRetirementPlan({
     currentAge: retAgeNow,
     retirementAge: retAgeTarget,
     currentMonthlyExpense: retExpense,
@@ -286,50 +366,119 @@ export function CalculatorsView({ state, activeMonth, todayStr }: CalculatorsVie
     annualReturnPct: retReturn,
     annualInflationPct: retInflation,
     safeWithdrawalRatePct: retSwr,
-  });
+  }), [retAgeNow, retAgeTarget, retExpense, retSavings, retReturn, retInflation, retSwr]);
 
-  const eduRes = calcEducationFund({
+  const eduRes = useActiveResult(tab === 'education', () => calcEducationFund({
     currentCost: eduCost,
     yearsUntilEntry: eduYears,
     educationInflationPct: eduInfl,
     expectedReturnPct: eduReturn,
     existingFund: eduExisting,
-  });
+  }), [eduCost, eduYears, eduInfl, eduReturn, eduExisting]);
 
-  const ztRes = calcZakatAndTax({
+  const ztRes = useActiveResult(tab === 'zakat_tax', () => calcZakatAndTax({
     monthlyGrossIncome: ztIncome,
     goldPricePerGram: ztGoldPrice,
     netWealthAssets: ztWealth,
     ptkpStatus: ztPtkp,
-  });
+  }), [ztIncome, ztGoldPrice, ztWealth, ztPtkp]);
 
-  const debtRes = calcDebtPayoff({ balance: debtBalance, annualInterestPct: debtRate, monthlyPayment: debtPayment });
-  const beRes = calcBreakEven({ fixedCosts: beFixed, variableCostPerUnit: beVariable, pricePerUnit: bePrice, currentUnits: beUnits });
-  const bpRes = calcBusinessProfit({ revenue: bpRevenue, cogs: bpCogs, operatingExpenses: bpOpex, taxRatePct: bpTax });
-  const irRes = calcInvestmentReturn({ initialInvestment: irInitial, finalValue: irFinal, years: irYears });
-  const sgRes = calcSavingsGoal({ targetAmount: sgTarget, currentSavings: sgCurrent, monthlyContribution: sgMonthly, targetYears: sgYears, annualReturnPct: sgReturn, annualInflationPct: sgInflation });
-  const infRes = calcInflation({ amount: infAmount, annualInflationPct: infRate, years: infYears });
-  const vcRes = calcVehicleCost({ purchasePrice: vcPrice, downPaymentPct: vcDp, annualInterestPct: vcRate, tenureYears: vcYears, monthlyDistanceKm: vcDistance, fuelCostPerKm: vcFuel, annualMaintenance: vcMaintenance, annualInsurance: vcInsurance, annualTax: vcTax });
-  const flRes = calcFreelanceRate({ annualIncomeTarget: flIncome, annualBusinessExpenses: flExpenses, billableHoursPerWeek: flHours, workingWeeksPerYear: flWeeks, taxReservePct: flTax });
-  const runRes = calcCashRunway({ availableCash: runCash, monthlyFixedCosts: runFixed, monthlyVariableCosts: runVariable, monthlyRevenue: runRevenue });
-  const roiRes = calcBusinessRoi({ initialInvestment: roiInitial, finalValue: roiFinal, annualCashProfit: roiProfit, years: roiYears });
-  const priceRes = calcPricing({ unitCost: priceCost, desiredMarginPct: priceMargin, taxPct: priceTax, platformFeePct: priceFee });
-  const ceRes = calcCustomerEconomics({ marketingSpend: ceMarketing, newCustomers: ceCustomers, averageOrderValue: ceAov, purchaseFrequencyPerYear: ceFrequency, grossMarginPct: ceMargin, customerLifetimeMonths: ceLifetime });
+  const debtRes = useActiveResult(tab === 'debt_payoff',
+    () => calcDebtPayoff({ balance: debtBalance, annualInterestPct: debtRate, monthlyPayment: debtPayment }),
+    [debtBalance, debtRate, debtPayment],
+  );
+  const beRes = useActiveResult(tab === 'break_even',
+    () => calcBreakEven({ fixedCosts: beFixed, variableCostPerUnit: beVariable, pricePerUnit: bePrice, currentUnits: beUnits }),
+    [beFixed, beVariable, bePrice, beUnits],
+  );
+  const bpRes = useActiveResult(tab === 'business_profit',
+    () => calcBusinessProfit({ revenue: bpRevenue, cogs: bpCogs, operatingExpenses: bpOpex, taxRatePct: bpTax }),
+    [bpRevenue, bpCogs, bpOpex, bpTax],
+  );
+  const irRes = useActiveResult(tab === 'investment_return',
+    () => calcInvestmentReturn({ initialInvestment: irInitial, finalValue: irFinal, years: irYears }),
+    [irInitial, irFinal, irYears],
+  );
+  const sgRes = useActiveResult(tab === 'savings_goal',
+    () => calcSavingsGoal({ targetAmount: sgTarget, currentSavings: sgCurrent, monthlyContribution: sgMonthly, targetYears: sgYears, annualReturnPct: sgReturn, annualInflationPct: sgInflation }),
+    [sgTarget, sgCurrent, sgMonthly, sgYears, sgReturn, sgInflation],
+  );
+  const infRes = useActiveResult(tab === 'inflation',
+    () => calcInflation({ amount: infAmount, annualInflationPct: infRate, years: infYears }),
+    [infAmount, infRate, infYears],
+  );
+  const vcRes = useActiveResult(tab === 'vehicle',
+    () => calcVehicleCost({ purchasePrice: vcPrice, downPaymentPct: vcDp, annualInterestPct: vcRate, tenureYears: vcYears, monthlyDistanceKm: vcDistance, fuelCostPerKm: vcFuel, annualMaintenance: vcMaintenance, annualInsurance: vcInsurance, annualTax: vcTax }),
+    [vcPrice, vcDp, vcRate, vcYears, vcDistance, vcFuel, vcMaintenance, vcInsurance, vcTax],
+  );
+  const flRes = useActiveResult(tab === 'freelance',
+    () => calcFreelanceRate({ annualIncomeTarget: flIncome, annualBusinessExpenses: flExpenses, billableHoursPerWeek: flHours, workingWeeksPerYear: flWeeks, taxReservePct: flTax }),
+    [flIncome, flExpenses, flHours, flWeeks, flTax],
+  );
+  const runRes = useActiveResult(tab === 'runway',
+    () => calcCashRunway({ availableCash: runCash, monthlyFixedCosts: runFixed, monthlyVariableCosts: runVariable, monthlyRevenue: runRevenue }),
+    [runCash, runFixed, runVariable, runRevenue],
+  );
+  const roiRes = useActiveResult(tab === 'roi',
+    () => calcBusinessRoi({ initialInvestment: roiInitial, finalValue: roiFinal, annualCashProfit: roiProfit, years: roiYears }),
+    [roiInitial, roiFinal, roiProfit, roiYears],
+  );
+  const priceRes = useActiveResult(tab === 'pricing',
+    () => calcPricing({ unitCost: priceCost, desiredMarginPct: priceMargin, taxPct: priceTax, platformFeePct: priceFee }),
+    [priceCost, priceMargin, priceTax, priceFee],
+  );
+  const ceRes = useActiveResult(tab === 'customer',
+    () => calcCustomerEconomics({ marketingSpend: ceMarketing, newCustomers: ceCustomers, averageOrderValue: ceAov, purchaseFrequencyPerYear: ceFrequency, grossMarginPct: ceMargin, customerLifetimeMonths: ceLifetime }),
+    [ceMarketing, ceCustomers, ceAov, ceFrequency, ceMargin, ceLifetime],
+  );
+  const insRes = useActiveResult(tab === 'insurance',
+    () => calcLifeInsuranceNeeds({ annualIncome: insIncome, incomeReplacementYears: insYears, outstandingDebt: insDebt, educationFund: insEducation, finalExpense: insFinal, liquidAssets: insAssets, existingCoverage: insCoverage }),
+    [insIncome, insYears, insDebt, insEducation, insFinal, insAssets, insCoverage],
+  );
+  const rbRes = useActiveResult(tab === 'rent_buy',
+    () => calcRentVsBuy({ monthlyRent: rbRent, purchasePrice: rbPrice, downPaymentPct: rbDownPayment, annualInterestPct: rbRate, loanTenureYears: rbLoanYears, holdingYears: rbHoldingYears, annualMaintenancePct: rbMaintenance, annualPropertyTaxPct: rbPropertyTax, buyingCostPct: rbBuyingCost, sellingCostPct: rbSellingCost, expectedPropertyGrowthPct: rbPropertyGrowth, rentGrowthPct: rbRentGrowth, alternativeReturnPct: rbAlternativeReturn }),
+    [rbRent, rbPrice, rbDownPayment, rbRate, rbLoanYears, rbHoldingYears, rbMaintenance, rbPropertyTax, rbBuyingCost, rbSellingCost, rbPropertyGrowth, rbRentGrowth, rbAlternativeReturn],
+  );
+  const npvRes = useActiveResult(tab === 'npv_irr',
+    () => calcNpvIrr({ initialInvestment: npvInitial, annualCashFlow: npvCashFlow, years: npvYears, discountRatePct: npvDiscount, terminalValue: npvTerminal }),
+    [npvInitial, npvCashFlow, npvYears, npvDiscount, npvTerminal],
+  );
+  const invRes = useActiveResult(tab === 'inventory',
+    () => calcInventoryTurnover({ annualCogs: invCogs, beginningInventory: invBeginning, endingInventory: invEnding, targetTurnoverPerYear: invTargetTurns }),
+    [invCogs, invBeginning, invEnding, invTargetTurns],
+  );
+  const cccRes = useActiveResult(tab === 'cash_cycle',
+    () => calcCashConversionCycle({ annualRevenue: cccRevenue, annualCogs: cccCogs, averageReceivables: cccReceivables, averageInventory: cccInventory, averagePayables: cccPayables }),
+    [cccRevenue, cccCogs, cccReceivables, cccInventory, cccPayables],
+  );
+  const eoqRes = useActiveResult(tab === 'eoq',
+    () => calcEconomicOrderQuantity({ annualDemand: eoqDemand, orderingCostPerOrder: eoqOrderingCost, holdingCostPerUnitPerYear: eoqHoldingCost, leadTimeDays: eoqLeadTime, safetyStock: eoqSafetyStock }),
+    [eoqDemand, eoqOrderingCost, eoqHoldingCost, eoqLeadTime, eoqSafetyStock],
+  );
 
   const fmt = (val: number, compact = false) =>
     formatCurrency(val, currency, privacyMode, compact, rates);
   const fmtPct = (val: number) => `${val < 0 ? '-' : ''}${Math.abs(val).toFixed(1)}%`;
-  const debtPayoffLabel = Number.isFinite(debtRes.monthsToPayoff)
-    ? `${debtRes.monthsToPayoff} bulan (${Math.floor(debtRes.monthsToPayoff / 12)} th ${debtRes.monthsToPayoff % 12} bln)`
-    : debtBalance === 0 ? 'Sudah lunas' : 'Tidak melunasi';
+  const debtPayoffLabel = tab === 'debt_payoff'
+    ? Number.isFinite(debtRes.monthsToPayoff)
+      ? `${debtRes.monthsToPayoff} bulan (${Math.floor(debtRes.monthsToPayoff / 12)} th ${debtRes.monthsToPayoff % 12} bln)`
+      : debtBalance === 0 ? 'Sudah lunas' : 'Tidak melunasi'
+    : '';
   const monthLabel = (months: number, fallback = 'Tidak tercapai') => Number.isFinite(months) ? `${months} bulan` : fallback;
+  const normalizedCalcSearch = calcSearch.trim().toLowerCase();
+  const visibleCalculators = React.useMemo(
+    () => ALL_CALCULATORS.filter((item) => calcFilter === 'all' || item.group === calcFilter)
+      .filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(normalizedCalcSearch)),
+    [calcFilter, normalizedCalcSearch],
+  );
+  const activeCalculator = ALL_CALCULATORS.find((item) => item.id === tab);
 
   return (
     <div className="space-y-6">
       <section data-tour="calculators-tabs" className="ios-card space-y-4 p-4 sm:p-5" aria-label="Katalog kalkulator">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">18 kalkulator perencanaan</h2>
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">{ALL_CALCULATORS.length} kalkulator perencanaan</h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Cari berdasarkan kebutuhan, lalu sesuaikan angkanya.</p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -356,10 +505,7 @@ export function CalculatorsView({ state, activeMonth, todayStr }: CalculatorsVie
           </div>
         </div>
         <div role="tablist" aria-label="Pilih Jenis Kalkulator Keuangan" className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {[...PERSONAL_TABS.map((item) => ({ ...item, group: 'personal' as const })), ...BUSINESS_TABS.map((item) => ({ ...item, group: 'business' as const }))]
-            .filter((item) => calcFilter === 'all' || item.group === calcFilter)
-            .filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(calcSearch.trim().toLowerCase()))
-            .map((item) => {
+          {visibleCalculators.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
               return (
@@ -379,12 +525,12 @@ export function CalculatorsView({ state, activeMonth, todayStr }: CalculatorsVie
               );
             })}
         </div>
-        {![...PERSONAL_TABS, ...BUSINESS_TABS].some((item) => `${item.label} ${item.description}`.toLowerCase().includes(calcSearch.trim().toLowerCase())) && (
-          <p className="rounded-xl bg-black/[0.03] p-4 text-sm text-slate-500 dark:bg-white/[0.04] dark:text-zinc-400">Tidak ada kalkulator yang cocok. Coba kata kunci seperti “utang”, “margin”, atau “tabungan”.</p>
+        {visibleCalculators.length === 0 && (
+          <p className="rounded-xl bg-black/[0.03] p-4 text-sm text-slate-500 dark:bg-white/[0.04] dark:text-zinc-400">Tidak ada kalkulator yang cocok. Coba kata kunci seperti “utang”, “margin”, “stok”, atau “tabungan”.</p>
         )}
       </section>
 
-      <div id="calc-panel" role="tabpanel" aria-label={`Kalkulator ${[...PERSONAL_TABS, ...BUSINESS_TABS].find((item) => item.id === tab)?.label ?? ''}`} className="space-y-6">
+      <div id="calc-panel" role="tabpanel" aria-label={`Kalkulator ${activeCalculator?.label ?? ''}`} className="space-y-6">
 
       {/* 1. DANA DARURAT */}
       {tab === 'emergency' && (
@@ -1588,6 +1734,165 @@ export function CalculatorsView({ state, activeMonth, todayStr }: CalculatorsVie
             </div>
             <ResultStat label="Waktu balik CAC" value={monthLabel(ceRes.paybackMonths)} />
             <p className="rounded-2xl bg-black/[0.025] p-4 text-xs leading-relaxed text-slate-600 dark:bg-white/[0.04] dark:text-zinc-300">Rasio LTV:CAC sekitar 3× sering dipakai sebagai acuan, tetapi kecocokan pasar, retensi, dan arus kas tetap perlu diperiksa.</p>
+          </section>
+        </div>
+      )}
+
+      {tab === 'insurance' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="ios-card space-y-4 p-6 lg:col-span-5">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">Kebutuhan Asuransi Jiwa</h2>
+            <NumberField id="ins-income" label="Penghasilan tahunan (IDR)" value={insIncome} onChange={setInsIncome} step={10000000} />
+            <NumberField id="ins-years" label="Lama penggantian penghasilan (tahun)" value={insYears} onChange={setInsYears} max={50} />
+            <NumberField id="ins-debt" label="Total utang yang harus dilunasi (IDR)" value={insDebt} onChange={setInsDebt} step={10000000} />
+            <NumberField id="ins-education" label="Dana pendidikan keluarga (IDR)" value={insEducation} onChange={setInsEducation} step={10000000} />
+            <NumberField id="ins-final" label="Biaya pemakaman dan administrasi (IDR)" value={insFinal} onChange={setInsFinal} step={10000000} />
+            <NumberField id="ins-assets" label="Aset likuid yang dapat digunakan (IDR)" value={insAssets} onChange={setInsAssets} step={10000000} />
+            <NumberField id="ins-coverage" label="Asuransi jiwa yang sudah dimiliki (IDR)" value={insCoverage} onChange={setInsCoverage} step={10000000} />
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">Metode DIME: utang, penggantian penghasilan, pendidikan, dan biaya akhir. Penghasilan dianggap tetap dan belum memperhitungkan inflasi.</p>
+          </section>
+          <section className="ios-card space-y-5 p-6 lg:col-span-7">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <ResultStat label="Total kebutuhan keluarga" value={fmt(insRes.totalNeed)} />
+              <ResultStat label="Tambahan perlindungan diperlukan" value={fmt(insRes.additionalCoverage)} positive={insRes.additionalCoverage === 0} />
+              <ResultStat label="Penggantian penghasilan" value={fmt(insRes.incomeReplacementNeed)} />
+              <ResultStat label="Aset dan asuransi tersedia" value={fmt(insRes.availableOffset)} />
+            </div>
+            <div className="space-y-2 border-t border-black/[0.06] pt-5 dark:border-white/[0.08]">
+              <div className="flex justify-between text-xs font-medium text-slate-700 dark:text-zinc-300"><span>Kebutuhan yang sudah tertutup</span><span className="font-mono-num">{insRes.coveragePct}%</span></div>
+              <div className="h-3 overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]"><div className="h-full rounded-full bg-emerald-600 transition-all duration-300 dark:bg-[#30D158]" style={{ width: `${insRes.coveragePct}%` }} /></div>
+            </div>
+            <p className="rounded-2xl bg-black/[0.025] p-4 text-xs leading-relaxed text-slate-600 dark:bg-white/[0.04] dark:text-zinc-300">Gunakan hasil sebagai titik awal, lalu sesuaikan dengan jumlah tanggungan, kebutuhan bulanan, dan dana darurat keluarga.</p>
+          </section>
+        </div>
+      )}
+
+      {tab === 'rent_buy' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="ios-card space-y-4 p-6 lg:col-span-6">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">Perbandingan Sewa vs Beli Rumah</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <NumberField id="rb-rent" label="Sewa per bulan (IDR)" value={rbRent} onChange={setRbRent} step={100000} />
+              <NumberField id="rb-price" label="Harga rumah (IDR)" value={rbPrice} onChange={setRbPrice} step={10000000} />
+              <NumberField id="rb-dp" label="Uang muka (%)" value={rbDownPayment} onChange={setRbDownPayment} max={100} />
+              <NumberField id="rb-rate" label="Bunga KPR per tahun (%)" value={rbRate} onChange={setRbRate} max={100} step={0.25} />
+              <NumberField id="rb-loan-years" label="Tenor KPR (tahun)" value={rbLoanYears} onChange={setRbLoanYears} min={1} max={40} />
+              <NumberField id="rb-holding-years" label="Rencana menempati (tahun)" value={rbHoldingYears} onChange={setRbHoldingYears} min={1} max={30} />
+              <NumberField id="rb-maintenance" label="Perawatan per tahun (% harga)" value={rbMaintenance} onChange={setRbMaintenance} max={100} step={0.1} />
+              <NumberField id="rb-tax" label="Pajak properti per tahun (% harga)" value={rbPropertyTax} onChange={setRbPropertyTax} max={100} step={0.1} />
+              <NumberField id="rb-buying-cost" label="Biaya beli (% harga)" value={rbBuyingCost} onChange={setRbBuyingCost} max={100} step={0.5} />
+              <NumberField id="rb-selling-cost" label="Biaya jual (% nilai jual)" value={rbSellingCost} onChange={setRbSellingCost} max={100} step={0.5} />
+              <NumberField id="rb-property-growth" label="Kenaikan harga rumah per tahun (%)" value={rbPropertyGrowth} onChange={setRbPropertyGrowth} max={100} step={0.5} />
+              <NumberField id="rb-rent-growth" label="Kenaikan sewa per tahun (%)" value={rbRentGrowth} onChange={setRbRentGrowth} max={100} step={0.5} />
+              <NumberField id="rb-return" label="Return alternatif uang muka (%)" value={rbAlternativeReturn} onChange={setRbAlternativeReturn} max={100} step={0.5} />
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">Biaya beli mencakup uang muka, angsuran, perawatan, pajak, dan biaya transaksi, dikurangi nilai jual bersih serta ditambah biaya kesempatan uang muka.</p>
+          </section>
+          <section className="ios-card space-y-5 p-6 lg:col-span-6">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <ResultStat label="Angsuran KPR per bulan" value={fmt(rbRes.monthlyMortgage)} />
+              <ResultStat label="Total sewa selama hunian" value={fmt(rbRes.totalRent)} />
+              <ResultStat label="Biaya kepemilikan bersih" value={fmt(rbRes.netOwnershipCost)} />
+              <ResultStat label="Selisih hemat jika membeli" value={fmt(rbRes.ownershipAdvantage)} positive={rbRes.ownershipAdvantage > 0} />
+              <ResultStat label="Titik impas" value={Number.isFinite(rbRes.breakEvenYears) ? `${rbRes.breakEvenYears} tahun` : 'Tidak tercapai'} />
+              <ResultStat label="Pilihan lebih hemat" value={rbRes.cheaperOption === 'buy' ? 'Beli rumah' : rbRes.cheaperOption === 'rent' ? 'Sewa rumah' : 'Setara'} positive={rbRes.cheaperOption === 'buy'} />
+            </div>
+            <p className="rounded-2xl bg-black/[0.025] p-4 text-xs leading-relaxed text-slate-600 dark:bg-white/[0.04] dark:text-zinc-300">Simulasi tidak mencakup risiko likuiditas, perubahan suku bunga, renovasi besar, atau perbedaan kebutuhan keluarga. Kenaikan harga properti dan sewa bukan jaminan.</p>
+          </section>
+        </div>
+      )}
+
+      {tab === 'npv_irr' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="ios-card space-y-4 p-6 lg:col-span-5">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">NPV & IRR Investasi</h2>
+            <NumberField id="npv-initial" label="Investasi awal (IDR)" value={npvInitial} onChange={setNpvInitial} step={10000000} />
+            <NumberField id="npv-cash-flow" label="Arus kas bersih per tahun (IDR)" value={npvCashFlow} onChange={setNpvCashFlow} step={10000000} />
+            <NumberField id="npv-years" label="Jangka waktu (tahun)" value={npvYears} onChange={setNpvYears} min={1} max={50} />
+            <NumberField id="npv-discount" label="Tingkat diskonto per tahun (%)" value={npvDiscount} onChange={setNpvDiscount} max={100} step={0.5} />
+            <NumberField id="npv-terminal" label="Nilai residual di tahun akhir (IDR)" value={npvTerminal} onChange={setNpvTerminal} step={10000000} />
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">Arus kas tahunan dianggap terjadi di akhir setiap tahun. Cocok untuk proyek dengan arus kas relatif stabil.</p>
+          </section>
+          <section className="ios-card space-y-5 p-6 lg:col-span-7">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <ResultStat label="Nilai sekarang bersih (NPV)" value={fmt(npvRes.npv)} positive={npvRes.npv >= 0} />
+              <ResultStat label="Tingkat imbal hasil internal (IRR)" value={npvRes.irrPct === null ? 'Tidak terdefinisi' : fmtPct(npvRes.irrPct)} />
+              <ResultStat label="Indeks profitabilitas" value={`${npvRes.profitabilityIndex}×`} positive={npvRes.profitabilityIndex >= 1} />
+              <ResultStat label="Balik modal berbasis diskonto" value={monthLabel(npvRes.discountedPaybackMonths)} />
+            </div>
+            <p className="rounded-2xl bg-black/[0.025] p-4 text-xs leading-relaxed text-slate-600 dark:bg-white/[0.04] dark:text-zinc-300">NPV positif menunjukkan proyek melampaui tingkat diskonto pada asumsi ini. IRR dapat tidak terdefinisi ketika tidak ada arus kas masuk atau investasi awal nol.</p>
+          </section>
+        </div>
+      )}
+
+      {tab === 'inventory' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="ios-card space-y-4 p-6 lg:col-span-5">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">Perputaran Persediaan</h2>
+            <NumberField id="inv-cogs" label="Harga pokok penjualan per tahun (IDR)" value={invCogs} onChange={setInvCogs} step={10000000} />
+            <NumberField id="inv-beginning" label="Persediaan awal tahun (IDR)" value={invBeginning} onChange={setInvBeginning} step={10000000} />
+            <NumberField id="inv-ending" label="Persediaan akhir tahun (IDR)" value={invEnding} onChange={setInvEnding} step={10000000} />
+            <NumberField id="inv-target" label="Target perputaran per tahun" value={invTargetTurns} onChange={setInvTargetTurns} min={0.1} step={0.5} />
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">Persediaan rata-rata disederhanakan dari nilai awal dan akhir tahun. Untuk industri musiman, gunakan rata-rata bulanan yang lebih representatif.</p>
+          </section>
+          <section className="ios-card space-y-5 p-6 lg:col-span-7">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <ResultStat label="Persediaan rata-rata" value={fmt(invRes.averageInventory)} />
+              <ResultStat label="Perputaran per tahun" value={`${invRes.turnoverPerYear}×`} positive={invRes.turnoverPerYear >= invTargetTurns} />
+              <ResultStat label="Hari persediaan" value={Number.isFinite(invRes.daysInventoryOutstanding) ? `${invRes.daysInventoryOutstanding} hari` : '—'} />
+              <ResultStat label="Persediaan rata-rata target" value={fmt(invRes.targetAverageInventory)} />
+            </div>
+            <ResultStat label="Kelebihan persediaan dari target" value={fmt(invRes.excessInventory)} positive={invRes.excessInventory === 0} />
+            <p className="rounded-2xl bg-black/[0.025] p-4 text-xs leading-relaxed text-slate-600 dark:bg-white/[0.04] dark:text-zinc-300">Perputaran tinggi biasanya menandakan stok lebih cepat terjual, tetapi terlalu rendah dapat menimbulkan kekurangan stok dan kehilangan penjualan.</p>
+          </section>
+        </div>
+      )}
+
+      {tab === 'cash_cycle' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="ios-card space-y-4 p-6 lg:col-span-5">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">Siklus Kas Kerja</h2>
+            <NumberField id="ccc-revenue" label="Pendapatan kredit per tahun (IDR)" value={cccRevenue} onChange={setCccRevenue} step={10000000} />
+            <NumberField id="ccc-cogs" label="Harga pokok penjualan per tahun (IDR)" value={cccCogs} onChange={setCccCogs} step={10000000} />
+            <NumberField id="ccc-receivables" label="Piutang usaha rata-rata (IDR)" value={cccReceivables} onChange={setCccReceivables} step={10000000} />
+            <NumberField id="ccc-inventory" label="Persediaan rata-rata (IDR)" value={cccInventory} onChange={setCccInventory} step={10000000} />
+            <NumberField id="ccc-payables" label="Utang usaha rata-rata (IDR)" value={cccPayables} onChange={setCccPayables} step={10000000} />
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">Gunakan 365 hari dan nilai rata-rata yang konsisten dengan periode tahunan.</p>
+          </section>
+          <section className="ios-card space-y-5 p-6 lg:col-span-7">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <ResultStat label="Hari piutang (DSO)" value={`${cccRes.daysSalesOutstanding} hari`} />
+              <ResultStat label="Hari persediaan (DIO)" value={`${cccRes.daysInventoryOutstanding} hari`} />
+              <ResultStat label="Hari utang (DPO)" value={`${cccRes.daysPayableOutstanding} hari`} />
+            </div>
+            <ResultStat label="Siklus konversi kas" value={`${cccRes.cashConversionCycleDays} hari`} positive={cccRes.cashConversionCycleDays <= 30} />
+            <ResultStat label="Modal kerja tersimpan" value={fmt(cccRes.workingCapital)} />
+            <p className="rounded-2xl bg-black/[0.025] p-4 text-xs leading-relaxed text-slate-600 dark:bg-white/[0.04] dark:text-zinc-300">CCC = DSO + DIO − DPO. Nilai negatif berarti penerimaan dari pelanggan dan utang supplier dapat mendanai persediaan, tergantung kebijakan kredit dan bayar.</p>
+          </section>
+        </div>
+      )}
+
+      {tab === 'eoq' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="ios-card space-y-4 p-6 lg:col-span-5">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">Jumlah Pemesanan Ekonomis (EOQ)</h2>
+            <NumberField id="eoq-demand" label="Kebutuhan barang per tahun (unit)" value={eoqDemand} onChange={setEoqDemand} step={100} />
+            <NumberField id="eoq-ordering" label="Biaya pemesanan per pesanan (IDR)" value={eoqOrderingCost} onChange={setEoqOrderingCost} step={10000} />
+            <NumberField id="eoq-holding" label="Biaya simpan per unit per tahun (IDR)" value={eoqHoldingCost} onChange={setEoqHoldingCost} step={1000} />
+            <NumberField id="eoq-lead-time" label="Waktu tunggu pemasok (hari)" value={eoqLeadTime} onChange={setEoqLeadTime} step={1} />
+            <NumberField id="eoq-safety" label="Stok pengaman (unit)" value={eoqSafetyStock} onChange={setEoqSafetyStock} step={10} />
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">EOQ mengasumsikan permintaan dan waktu tunggu stabil. Biaya pembelian barang tidak dimasukkan karena tidak memengaruhi jumlah pesanan optimal.</p>
+          </section>
+          <section className="ios-card space-y-5 p-6 lg:col-span-7">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <ResultStat label="Jumlah pesanan optimal" value={`${eoqRes.economicOrderQuantity.toLocaleString('id-ID')} unit`} />
+              <ResultStat label="Pesanan per tahun" value={`${eoqRes.ordersPerYear} kali`} />
+              <ResultStat label="Biaya pemesanan per tahun" value={fmt(eoqRes.annualOrderingCost)} />
+              <ResultStat label="Biaya penyimpanan per tahun" value={fmt(eoqRes.annualHoldingCost)} />
+              <ResultStat label="Total biaya persediaan" value={fmt(eoqRes.totalAnnualInventoryCost)} />
+              <ResultStat label="Titik pemesanan ulang" value={`${eoqRes.reorderPoint.toLocaleString('id-ID')} unit`} />
+            </div>
+            <p className="rounded-2xl bg-black/[0.025] p-4 text-xs leading-relaxed text-slate-600 dark:bg-white/[0.04] dark:text-zinc-300">Pesan ulang ketika stok mencapai titik pemesanan ulang agar permintaan selama waktu tunggu tetap terpenuhi.</p>
           </section>
         </div>
       )}

@@ -33,7 +33,7 @@ export const TAB_TITLES: Record<AppNavTab, { title: string; subtitle: string }> 
   goals: { title: 'Target Tabungan & Tagihan', subtitle: 'Progres impian finansial dan jadwal tagihan rutin' },
   calendar: { title: 'Kalender Arus Kas', subtitle: 'Jadwal harian transaksi, tagihan, dan proyeksi saldo akhir' },
   analytics: { title: 'Laporan & Analitik', subtitle: 'Tren 6 bulan, alokasi kategori, dan ketahanan dana' },
-  calculators: { title: 'Kalkulator Keuangan', subtitle: '18 simulasi untuk keuangan pribadi, bisnis, investasi & utang' },
+  calculators: { title: 'Kalkulator Keuangan', subtitle: 'Simulasi untuk keuangan pribadi, bisnis, investasi & utang' },
   settings: { title: 'Pengaturan & Cadangan', subtitle: 'Tampilan iPhone, ambient cahaya, siklus gajian, aturan otomatis & backup JSON' },
 };
 
