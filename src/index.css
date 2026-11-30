@@ -1,0 +1,257 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #F2F2F7;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
+  html.dark {
+    background-color: #000000;
+  }
+
+  html.ambient-light {
+    background-color: #EDF1F7;
+  }
+
+  html.dark.ambient-dark {
+    background-color: #05070E;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: #F2F2F7;
+    color: #0F172A;
+    overscroll-behavior-y: contain;
+    transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  button, a, [role="button"] {
+    touch-action: manipulation;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid #059669;
+    outline-offset: 3px;
+  }
+
+  html.dark button:focus-visible,
+  html.dark a:focus-visible,
+  html.dark [role="button"]:focus-visible,
+  html.dark [role="tab"]:focus-visible {
+    outline-color: #30D158;
+  }
+
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  html.ambient-light body {
+    background-color: #EDF1F7;
+    color: #0F172A;
+  }
+
+  html.dark body {
+    background-color: #000000;
+    color: #F8FAFC;
+  }
+
+  html.dark.ambient-dark body {
+    background-color: #05070E;
+    color: #F8FAFC;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* iOS Grouped Surface & Hairline Tokens */
+.ios-card {
+  border-radius: 1rem;
+  background-color: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.dark .ios-card {
+  background-color: #1C1C1E;
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+/* iPhone Pro / Liquid Glass Geometry */
+html.style-iphone .ios-card {
+  border-radius: 1.375rem;
+  box-shadow: 0 2px 14px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+html.dark.style-iphone .ios-card {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+/* Ambient Light Translucent Glass Surfaces */
+html.ambient-light .ios-card {
+  background-color: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+html.dark.ambient-dark .ios-card {
+  background-color: rgba(22, 25, 34, 0.72);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+}
+
+/* Modal Surface Sync */
+.ios-modal-surface {
+  background-color: #FFFFFF;
+}
+
+html.dark .ios-modal-surface {
+  background-color: #1C1C1E;
+}
+
+html.ambient-light .ios-modal-surface {
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(32px) saturate(175%);
+  -webkit-backdrop-filter: blur(32px) saturate(175%);
+}
+
+html.dark.ambient-dark .ios-modal-surface {
+  background-color: rgba(22, 25, 34, 0.88);
+  backdrop-filter: blur(32px) saturate(175%);
+  -webkit-backdrop-filter: blur(32px) saturate(175%);
+}
+
+.ios-input {
+  border-radius: 0.75rem;
+  background-color: rgba(0, 0, 0, 0.04);
+  border: 1px solid transparent;
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.style-iphone .ios-input {
+  border-radius: 0.875rem;
+}
+
+.ios-input:focus {
+  outline: none;
+  background-color: #FFFFFF;
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+}
+
+html.dark .ios-input {
+  background-color: #2C2C2E;
+  border-color: rgba(255, 255, 255, 0.06);
+  color: #F8FAFC;
+}
+
+html.ambient-light .ios-input {
+  background-color: rgba(15, 23, 42, 0.045);
+}
+
+html.dark.ambient-dark .ios-input {
+  background-color: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .ios-input:focus {
+  background-color: #1C1C1E;
+  border-color: #30D158;
+  box-shadow: 0 0 0 3px rgba(48, 209, 88, 0.18);
+}
+
+/* Compositor-only ambient light drift */
+@keyframes ambient-orb-drift-a {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate3d(36px, -24px, 0px) scale(1.06);
+  }
+}
+
+@keyframes ambient-orb-drift-b {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate3d(-32px, 28px, 0px) scale(0.95);
+  }
+}
+
+.ambient-orb-a {
+  animation: ambient-orb-drift-a 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ambient-orb-b {
+  animation: ambient-orb-drift-b 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes tour-pointer-bob {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px);
+  }
+  50% {
+    transform: translate3d(0px, -5px, 0px);
+  }
+}
+
+.tour-pointer-bob {
+  animation: tour-pointer-bob 1.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
